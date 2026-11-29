@@ -1,6 +1,8 @@
 package com.applocker.enrollment;
 
 import com.applocker.config.ApplockerProperties;
+import com.applocker.identity.PlatformTenants;
+import com.applocker.identity.TenantContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,13 +51,15 @@ public class EnrollmentTokenService {
         }
         Instant createdAt = clock.instant();
         Instant expiresAt = expiry(createdAt, ttlHours, ttlDays);
-        if (tokens.findByLabel(normalized).isPresent()) {
+        UUID tenantId = tenantForMutation();
+        if (tokens.findByTenantIdAndLabel(tenantId, normalized).isPresent()) {
             throw new IllegalArgumentException("An enrollment token with that label already exists");
         }
 
         UUID tokenId = UUID.randomUUID();
         StoredToken token = new StoredToken(
                 tokenId,
+                tenantId,
                 normalized,
                 SecretDigest.sha256(tokenId.toString()),
                 deviceLimit,
@@ -70,7 +74,8 @@ public class EnrollmentTokenService {
     @Transactional
     public List<EnrollmentTokenSummary> list() {
         deleteExpired();
-        return tokens.findAll().stream()
+        List<StoredToken> visible = visibleTokens();
+        return visible.stream()
                 .sorted(Comparator.comparing(StoredToken::createdAt))
                 .map(this::summary)
                 .toList();
@@ -88,10 +93,18 @@ public class EnrollmentTokenService {
 
     @Transactional
     public void revoke(String label) {
-        StoredToken token = tokens.findByLabel(label == null ? "" : label.trim())
+        String normalized = label == null ? "" : label.trim();
+        UUID tenantId = tenantForMutation();
+        StoredToken token = tokens.findByTenantIdAndLabel(tenantId, normalized)
                 .orElseThrow(EnrollmentTokenNotFoundException::new);
         token.revoke();
         tokens.save(token);
+    }
+
+    public UUID tenantId(UUID tokenId) {
+        return tokens.findById(tokenId)
+                .map(StoredToken::tenantId)
+                .orElseThrow(EnrollmentTokenNotFoundException::new);
     }
 
     public void requireActive(UUID tokenId) {
@@ -193,5 +206,19 @@ public class EnrollmentTokenService {
 
     private static byte[] dummyHash() {
         return SecretDigest.sha256("enrollment-rejected");
+    }
+
+    private List<StoredToken> visibleTokens() {
+        if (TenantContext.authMode() == TenantContext.AuthMode.SESSION) {
+            return tokens.findAllByTenantId(TenantContext.requireTenantId());
+        }
+        return tokens.findAll();
+    }
+
+    private static UUID tenantForMutation() {
+        if (TenantContext.authMode() == TenantContext.AuthMode.SESSION) {
+            return TenantContext.requireTenantId();
+        }
+        return PlatformTenants.LEGACY;
     }
 }

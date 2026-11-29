@@ -25,8 +25,20 @@ final class MemoryTokenStore implements TokenStore {
     }
 
     @Override
+    public Optional<StoredToken> findByTenantIdAndLabel(UUID tenantId, String label) {
+        return tokens.values().stream()
+                .filter(token -> token.tenantId().equals(tenantId) && token.label().equals(label))
+                .findFirst();
+    }
+
+    @Override
     public List<StoredToken> findAll() {
         return List.copyOf(tokens.values());
+    }
+
+    @Override
+    public List<StoredToken> findAllByTenantId(UUID tenantId) {
+        return tokens.values().stream().filter(token -> token.tenantId().equals(tenantId)).toList();
     }
 
     @Override

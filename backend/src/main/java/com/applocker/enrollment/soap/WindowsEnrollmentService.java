@@ -85,6 +85,8 @@ public class WindowsEnrollmentService {
             Instant enrolledAt = clock.instant();
             EnrolledDevice existing = devices.find(deviceKey);
             devices.save(new EnrolledDevice(
+                    existing == null ? null : existing.deviceId(),
+                    tokens.tenantId(tokenId),
                     deviceKey,
                     deviceName(context.get("DeviceName"), commonName),
                     limit(context.get("OSVersion"), 32),

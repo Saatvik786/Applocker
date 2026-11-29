@@ -1,5 +1,7 @@
 package com.applocker.policy;
 
+import com.applocker.identity.TenantContext;
+import com.applocker.identity.TenantWorkspaceProvisioner;
 import com.applocker.service.MdmPolicyService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +28,7 @@ public class ApplockerPolicyService {
     private final ApplockerRuleRepository rules;
     private final ApplockerCollectionSettingRepository settings;
     private final MdmPolicyService mdmPolicies;
+    private final TenantWorkspaceProvisioner tenants;
     private final Clock clock;
 
     public ApplockerPolicyService(
@@ -34,19 +37,23 @@ public class ApplockerPolicyService {
             ApplockerRuleRepository rules,
             ApplockerCollectionSettingRepository settings,
             MdmPolicyService mdmPolicies,
+            TenantWorkspaceProvisioner tenants,
             Clock clock) {
         this.policies = policies;
         this.versions = versions;
         this.rules = rules;
         this.settings = settings;
         this.mdmPolicies = mdmPolicies;
+        this.tenants = tenants;
         this.clock = clock;
     }
 
     @Transactional
     public PolicyDetail create(CreatePolicyRequest request) {
+        UUID tenantId = TenantContext.effectiveTenantId();
+        UUID deviceGroupId = tenants.requireDefaultDeviceGroupId(tenantId);
         String name = requiredName(request.name());
-        if (policies.findByName(name).isPresent()) {
+        if (policies.findByTenantIdAndName(tenantId, name).isPresent()) {
             throw new IllegalArgumentException("An AppLocker policy with that name already exists");
         }
         String description = description(request.description());
@@ -55,7 +62,7 @@ public class ApplockerPolicyService {
         boolean storeBlock = stored.stream().anyMatch(rule -> "Appx".equals(rule.collectionType()) && "Deny".equals(rule.action()));
         UUID grouping = storeBlock ? UUID.randomUUID() : null;
 
-        ApplockerPolicyEntity policy = policies.save(new ApplockerPolicyEntity(UUID.randomUUID(), name, description, clock.instant()));
+        ApplockerPolicyEntity policy = policies.save(new ApplockerPolicyEntity(UUID.randomUUID(), tenantId, name, description, clock.instant()));
         ApplockerPolicyVersionEntity version = versions.save(new ApplockerPolicyVersionEntity(
                 UUID.randomUUID(), policy.id(), 1, storeBlock ? ENABLED : AUDIT_ONLY, clock.instant()));
         for (ApplockerRuleEntity rule : stored) {
@@ -64,13 +71,14 @@ public class ApplockerPolicyService {
         rules.saveAll(stored);
         policies.flush();
         int blockedApps = (int) stored.stream().filter(rule -> "Deny".equals(rule.action())).count();
-        mdmPolicies.saveProfile(policy.id(), name, description, policy.createdAt(), storeBlock, grouping, blockedApps);
+        mdmPolicies.saveProfile(tenantId, policy.id(), name, description, policy.createdAt(), storeBlock, deviceGroupId, grouping, blockedApps);
         return detail(policy, version, stored, grouping);
     }
 
     @Transactional(readOnly = true)
     public List<PolicySummary> list() {
-        return policies.findAllByOrderByCreatedAtAsc().stream().map(policy -> {
+        UUID tenantId = TenantContext.effectiveTenantId();
+        return policies.findAllByTenantIdOrderByCreatedAtAsc(tenantId).stream().map(policy -> {
             ApplockerPolicyVersionEntity version = latest(policy.id());
             return new PolicySummary(
                     policy.id(),
@@ -87,6 +95,9 @@ public class ApplockerPolicyService {
     @Transactional(readOnly = true)
     public PolicyDetail get(UUID id) {
         ApplockerPolicyEntity policy = policies.findById(id).orElseThrow(ApplockerPolicyNotFoundException::new);
+        if (!policy.tenantId().equals(TenantContext.effectiveTenantId())) {
+            throw new ApplockerPolicyNotFoundException();
+        }
         ApplockerPolicyVersionEntity version = latest(policy.id());
         return detail(policy, version, rules.findByVersionIdOrderBySortOrderAsc(version.id()), mdmPolicies.grouping(policy.id()).orElse(null));
     }

@@ -8,7 +8,7 @@ import java.util.UUID;
 
 interface ApplockerPolicyRepository extends JpaRepository<ApplockerPolicyEntity, UUID> {
 
-    Optional<ApplockerPolicyEntity> findByName(String name);
+    Optional<ApplockerPolicyEntity> findByTenantIdAndName(UUID tenantId, String name);
 
-    List<ApplockerPolicyEntity> findAllByOrderByCreatedAtAsc();
+    List<ApplockerPolicyEntity> findAllByTenantIdOrderByCreatedAtAsc(UUID tenantId);
 }

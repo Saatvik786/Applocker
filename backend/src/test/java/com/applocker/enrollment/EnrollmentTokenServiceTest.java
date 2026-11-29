@@ -1,6 +1,9 @@
 package com.applocker.enrollment;
 
 import com.applocker.config.ApplockerProperties;
+import com.applocker.identity.TenantContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -19,6 +22,16 @@ class EnrollmentTokenServiceTest {
             new ApplockerProperties("test", "https://mdm.example.test", "admin", null, null),
             clock,
             new MemoryTokenStore());
+
+    @BeforeEach
+    void adminContext() {
+        TenantContext.setAdminBearer();
+    }
+
+    @AfterEach
+    void clearContext() {
+        TenantContext.clear();
+    }
 
     @Test
     void createShowsTheSecretOnceAndBuildsTheDiscoveryUrl() {

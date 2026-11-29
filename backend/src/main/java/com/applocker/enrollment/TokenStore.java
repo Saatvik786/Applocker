@@ -12,7 +12,11 @@ interface TokenStore {
 
     Optional<StoredToken> findByLabel(String label);
 
+    Optional<StoredToken> findByTenantIdAndLabel(UUID tenantId, String label);
+
     List<StoredToken> findAll();
+
+    List<StoredToken> findAllByTenantId(UUID tenantId);
 
     void delete(UUID id);
 }

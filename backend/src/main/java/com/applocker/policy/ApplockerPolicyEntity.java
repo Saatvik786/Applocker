@@ -24,11 +24,15 @@ class ApplockerPolicyEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Column(name = "tenant_id", nullable = false)
+    private UUID tenantId;
+
     ApplockerPolicyEntity() {
     }
 
-    ApplockerPolicyEntity(UUID id, String name, String description, Instant createdAt) {
+    ApplockerPolicyEntity(UUID id, UUID tenantId, String name, String description, Instant createdAt) {
         this.id = id;
+        this.tenantId = tenantId;
         this.name = name;
         this.description = description;
         this.createdAt = createdAt;
@@ -48,5 +52,9 @@ class ApplockerPolicyEntity {
 
     Instant createdAt() {
         return createdAt;
+    }
+
+    UUID tenantId() {
+        return tenantId;
     }
 }

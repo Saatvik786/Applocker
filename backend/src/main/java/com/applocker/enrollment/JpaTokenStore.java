@@ -39,8 +39,20 @@ class JpaTokenStore implements TokenStore {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<StoredToken> findByTenantIdAndLabel(UUID tenantId, String label) {
+        return tokens.findByTenantIdAndLabel(tenantId, label).map(EnrollmentTokenEntity::toStored);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<StoredToken> findAll() {
         return tokens.findAll().stream().map(EnrollmentTokenEntity::toStored).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StoredToken> findAllByTenantId(UUID tenantId) {
+        return tokens.findAllByTenantId(tenantId).stream().map(EnrollmentTokenEntity::toStored).toList();
     }
 
     @Override
