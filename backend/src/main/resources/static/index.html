@@ -4,17 +4,79 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AppLocker</title>
-  <link rel="stylesheet" href="/app.css?v=5">
+  <link rel="stylesheet" href="/app.css?v=10">
 </head>
 <body>
   <section class="gate" id="sign-in">
-    <form class="gate-card" id="sign-in-form">
-      <h1>AppLocker</h1>
-      <p>Paste the admin token from <code>backend/data/admin-token</code>.</p>
-      <input id="admin-token" type="password" autocomplete="off" required placeholder="Admin token">
-      <button type="submit">Continue</button>
-      <p class="error" id="sign-in-error" hidden></p>
-    </form>
+    <div class="gate-shell">
+      <aside class="gate-brand" aria-hidden="false">
+        <div class="gate-logo">
+          <svg class="gate-logo-mark" viewBox="0 0 48 48" role="img" aria-label="AppLocker">
+            <path fill="currentColor" d="M24 4 40 12v12c0 11-7 19.3-16 20-9-.7-16-9-16-20V12l16-8z"/>
+            <path fill="#0f2f35" d="M24 14c-3.3 0-6 2.7-6 6v2h-2v10h16V22h-2v-2c0-3.3-2.7-6-6-6zm0 4c1.1 0 2 .9 2 2v2h-4v-2c0-1.1.9-2 2-2z"/>
+          </svg>
+          <span class="gate-logo-text">AppLocker Cloud</span>
+        </div>
+        <h2 class="gate-brand-title">Windows <span>AppLocker</span> management</h2>
+        <p class="gate-brand-lede">Enroll devices with native MDM, then deliver packaged-app allow and deny rules from one workspace.</p>
+        <ul class="gate-features">
+          <li>
+            <span class="gate-feature-icon" aria-hidden="true">&#x1F4E6;</span>
+            <div>
+              <strong>PPKG enrollment</strong>
+              <span>Issue tokens and discovery URLs for Windows Configuration Designer.</span>
+            </div>
+          </li>
+          <li>
+            <span class="gate-feature-icon" aria-hidden="true">&#x1F517;</span>
+            <div>
+              <strong>Built-in MDM sync</strong>
+              <span>OMA-DM sessions deliver StoreApps policy to enrolled PCs.</span>
+            </div>
+          </li>
+          <li>
+            <span class="gate-feature-icon" aria-hidden="true">&#x1F6E1;</span>
+            <div>
+              <strong>Per-account workspace</strong>
+              <span>Your tokens, devices, and rules stay separate from other users.</span>
+            </div>
+          </li>
+        </ul>
+        <p class="gate-brand-footer">On-premises style enrollment &middot; lab-friendly CA</p>
+      </aside>
+      <div class="gate-panel">
+        <div class="gate-panel-inner">
+          <h1 id="auth-title">Welcome back</h1>
+          <p class="gate-panel-lede" id="auth-subtitle">Sign in to your workspace to manage enrollment and AppLocker rules.</p>
+          <form id="sign-in-form" class="gate-form">
+            <label class="field">
+              <span>Email address</span>
+              <input id="auth-email" type="email" name="email" autocomplete="username" required placeholder="you@company.com">
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <div class="password-wrap">
+                <input id="auth-password" type="password" name="password" autocomplete="current-password" required placeholder="At least 10 characters">
+                <button type="button" class="password-toggle" id="toggle-password" aria-label="Show password">Show</button>
+              </div>
+            </label>
+            <button type="submit" class="gate-primary" id="auth-submit">Sign in</button>
+            <p class="error" id="sign-in-error" hidden></p>
+          </form>
+          <p class="gate-switch">
+            <span id="auth-switch-prompt">Don&apos;t have an account?</span>
+            <button type="button" class="link" id="auth-switch" data-next="register">Create an account</button>
+          </p>
+          <details class="gate-operator">
+            <summary>Operator sign-in (deployment token)</summary>
+            <form id="operator-form" class="gate-form">
+              <input id="admin-token" type="password" autocomplete="off" placeholder="APPLOCKER_ADMIN_TOKEN">
+              <button type="submit" class="ghost">Continue with operator token</button>
+            </form>
+          </details>
+        </div>
+      </div>
+    </div>
   </section>
 
   <div class="shell" id="shell" hidden>
@@ -24,7 +86,7 @@
         <button type="button" class="nav active" data-section="enrollment">Enrollment</button>
         <button type="button" class="nav" data-section="policies">Rule collections</button>
       </nav>
-      <button type="button" class="nav quiet" id="sign-out">Change admin token</button>
+      <button type="button" class="nav quiet" id="sign-out">Sign out</button>
     </aside>
 
     <main>
@@ -60,68 +122,43 @@
         <p class="count" id="count">0 tokens</p>
       </section>
 
-      <section class="manager-page" id="policies" hidden>
-        <div class="manager">
-          <aside class="collection-nav">
-            <p class="nav-label">Rule collections</p>
-            <div id="collection-nav"></div>
-            <div class="identity" id="identity">
-              <span class="dot"></span>
-              <div>
-                <strong>Application Identity</strong>
-                <p id="identity-text">Checking the service.</p>
-              </div>
+      <section class="card" id="policies" hidden>
+        <div class="card-head">
+          <div>
+            <h1 id="collection-title">Packaged apps</h1>
+            <p class="lead" id="policies-lede">Allow or block apps in this collection. Packaged apps sync to enrolled devices.</p>
+          </div>
+          <button type="button" id="open-rule">+ Create rule</button>
+        </div>
+        <div class="toolbar policy-toolbar">
+          <div class="collection-pills" id="collection-nav"></div>
+          <div class="policy-inline">
+            <span class="policy-inline-label">Mode</span>
+            <div class="segment compact" id="enforcement-switch">
+              <button type="button" data-mode="AuditOnly">Audit</button>
+              <button type="button" data-mode="Enabled">Enforce</button>
             </div>
-          </aside>
-          <div class="manager-main">
-            <div class="manager-head">
-              <div>
-                <p class="crumb">Rule collections / <span id="collection-crumb">Packaged apps</span></p>
-                <h1 id="collection-title">Microsoft Store apps</h1>
-                <p id="collection-help"></p>
-              </div>
-              <button type="button" id="open-rule">+ Create rule</button>
-            </div>
-            <div class="audit-banner" id="audit-banner" hidden></div>
-            <div class="summary-row">
-              <section class="summary-card">
-                <h2>Enforcement for this collection</h2>
-                <div class="segment" id="enforcement-switch">
-                  <button type="button" data-mode="AuditOnly">Audit only</button>
-                  <button type="button" data-mode="Enabled">Enforce rules</button>
-                </div>
-                <p class="help" id="enforcement-help"></p>
-              </section>
-              <section class="summary-card">
-                <div class="switch-row">
-                  <h2>Default rule</h2>
-                  <label class="switch"><input id="default-allow" type="checkbox"><span></span></label>
-                </div>
-                <p id="default-title">Allow Everyone to run all signed packaged apps</p>
-                <p class="help" id="default-help"></p>
-              </section>
-              <section class="summary-card">
-                <h2>Coverage</h2>
-                <div class="coverage" id="coverage"></div>
-                <p class="help" id="coverage-help"></p>
-              </section>
-            </div>
-            <div class="toolbar">
-              <label class="search">
-                <span aria-hidden="true">⌕</span>
-                <input id="app-search" type="search" placeholder="Search rules">
-              </label>
-              <div class="segment" id="app-filters"></div>
-            </div>
-            <p class="error" id="policy-error" hidden></p>
-            <div class="table-wrap">
-              <table>
-                <thead id="rule-head"></thead>
-                <tbody id="rule-rows"></tbody>
-              </table>
-            </div>
+            <label class="check compact" id="default-allow-wrap" hidden>
+              <input id="default-allow" type="checkbox"> Default allow signed apps
+            </label>
           </div>
         </div>
+        <div class="toolbar">
+          <label class="search">
+            <span aria-hidden="true">⌕</span>
+            <input id="app-search" type="search" placeholder="Search apps">
+          </label>
+          <button type="button" class="ghost" id="open-add-package" hidden>+ Add packaged app</button>
+          <div class="segment compact" id="app-filters"></div>
+        </div>
+        <p class="error" id="policy-error" hidden></p>
+        <div class="table-wrap">
+          <table>
+            <thead id="rule-head"></thead>
+            <tbody id="rule-rows"></tbody>
+          </table>
+        </div>
+        <p class="count" id="policies-count">0 rules</p>
       </section>
     </main>
   </div>
@@ -197,6 +234,41 @@
     </div>
   </div>
 
+  <div class="backdrop" id="store-app-backdrop" hidden>
+    <div class="modal store-app-modal" role="dialog" aria-labelledby="store-app-modal-title">
+      <div class="modal-head">
+        <div class="modal-head-main">
+          <h2 id="store-app-modal-title">Add packaged app rule</h2>
+          <p class="lead modal-lede">Block or allow a Microsoft Store app by its package family name. The app appears in the list after you save.</p>
+        </div>
+        <button type="button" class="icon-button" id="close-store-app" aria-label="Close">×</button>
+      </div>
+      <form id="store-app-form" class="modal-form">
+        <label class="field">
+          <span class="field-label">Package name <span class="req">*</span></span>
+          <input id="store-package" required maxlength="200" placeholder="Microsoft.Windows.Photos" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="field-label">Publisher (optional)</span>
+          <input id="store-publisher" maxlength="300" placeholder="Leave blank to match any signed publisher" autocomplete="off">
+        </label>
+        <label class="field">
+          <span class="field-label">Access</span>
+          <select id="store-action">
+            <option value="Deny">Block</option>
+            <option value="Allow">Allow</option>
+          </select>
+        </label>
+        <p class="help">Example: block <code>Microsoft.Windows.Photos</code> or <code>MicrosoftWindows.Client.Photos</code>. Turn on <strong>Enforce</strong> when you are ready; use <strong>Audit</strong> to test first.</p>
+        <p class="error" id="store-app-form-error" hidden></p>
+        <div class="modal-foot end">
+          <button type="button" class="ghost" id="cancel-store-app">Cancel</button>
+          <button type="submit">Save rule</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="backdrop" id="policy-backdrop" hidden>
     <div class="modal" role="dialog" aria-labelledby="policy-modal-title">
       <div class="modal-head">
@@ -204,7 +276,6 @@
         <button type="button" class="icon-button" id="close-policy" aria-label="Close">×</button>
       </div>
       <form id="policy-form">
-        <p class="help" id="rule-form-help"></p>
         <div class="form-grid">
           <div class="form-field">
             <label for="rule-action">Action</label>
@@ -273,10 +344,8 @@
             </div>
           </div>
         </div>
-        <div class="safety-note" id="rule-safety"></div>
         <p class="error" id="policy-form-error" hidden></p>
         <div class="modal-foot">
-          <span class="device-type" id="policy-mode-label"></span>
           <div>
             <button type="button" class="ghost" id="cancel-policy">Cancel</button>
             <button type="submit">Save rule</button>
@@ -285,6 +354,6 @@
       </form>
     </div>
   </div>
-  <script src="/app.js?v=5"></script>
+  <script src="/app.js?v=9"></script>
 </body>
 </html>

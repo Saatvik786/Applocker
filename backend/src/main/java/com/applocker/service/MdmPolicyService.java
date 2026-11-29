@@ -12,8 +12,10 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -32,10 +34,20 @@ public class MdmPolicyService {
         this.configurations = configurations;
     }
 
-    public void saveProfile(UUID policyId, String name, String description, Instant createdAt, boolean storeBlock, UUID grouping, int blockedAppCount) {
+    public void saveProfile(
+            UUID tenantId,
+            UUID policyId,
+            String name,
+            String description,
+            Instant createdAt,
+            boolean storeBlock,
+            UUID deviceGroupId,
+            UUID grouping,
+            int blockedAppCount) {
         PolicyProfile profile = new PolicyProfile();
         profile.setId(policyId);
         profile.setApplockerPolicyId(policyId);
+        profile.setTenantId(tenantId);
         profile.setName(name);
         profile.setDescription(description);
         profile.setCreatedAt(createdAt);
@@ -45,7 +57,7 @@ public class MdmPolicyService {
         }
         PolicyGroupMapping mapping = new PolicyGroupMapping();
         mapping.setPolicyId(policyId);
-        mapping.setDeviceGroupId(MdmCatalog.ENROLLED_DEVICES);
+        mapping.setDeviceGroupId(deviceGroupId);
         groups.save(mapping);
         MdmPolicyDefinitionConfiguration configuration = new MdmPolicyDefinitionConfiguration();
         configuration.setId(UUID.randomUUID());
@@ -56,9 +68,27 @@ public class MdmPolicyService {
         configurations.save(configuration);
     }
 
-    public void syncStoreDelivery(UUID policyId, String name, String description, Instant createdAt, boolean deliver, String enforcementMode, int blockedAppCount) {
+    public void syncStoreDelivery(
+            UUID tenantId,
+            UUID policyId,
+            UUID deviceGroupId,
+            String name,
+            String description,
+            Instant createdAt,
+            boolean deliver,
+            String enforcementMode,
+            int blockedAppCount) {
         if (profiles.findById(policyId).isEmpty()) {
-            saveProfile(policyId, name, description, createdAt, deliver, deliver ? UUID.randomUUID() : null, blockedAppCount);
+            saveProfile(
+                    tenantId,
+                    policyId,
+                    name,
+                    description,
+                    createdAt,
+                    deliver,
+                    deviceGroupId,
+                    deliver ? UUID.randomUUID() : null,
+                    blockedAppCount);
             if (deliver) {
                 updateStoreConfiguration(policyId, enforcementMode, blockedAppCount);
             }
@@ -70,7 +100,7 @@ public class MdmPolicyService {
         if (grouping(policyId).isEmpty()) {
             PolicyGroupMapping mapping = new PolicyGroupMapping();
             mapping.setPolicyId(policyId);
-            mapping.setDeviceGroupId(MdmCatalog.ENROLLED_DEVICES);
+            mapping.setDeviceGroupId(deviceGroupId);
             groups.save(mapping);
             MdmPolicyDefinitionConfiguration configuration = new MdmPolicyDefinitionConfiguration();
             configuration.setId(UUID.randomUUID());
@@ -100,11 +130,21 @@ public class MdmPolicyService {
         return configurations.findByPolicyId(policyId).map(MdmPolicyDefinitionConfiguration::getGroupingGuid);
     }
 
-    public List<AssignedStorePolicy> assignedStorePolicies() {
+    public List<AssignedStorePolicy> assignedStorePoliciesForGroups(List<UUID> deviceGroupIds) {
+        if (deviceGroupIds == null || deviceGroupIds.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> seen = new LinkedHashSet<>();
         List<AssignedStorePolicy> assigned = new ArrayList<>();
-        for (PolicyGroupMapping mapping : groups.findByDeviceGroupId(MdmCatalog.ENROLLED_DEVICES)) {
-            configurations.findByPolicyIdAndDefinitionId(mapping.getPolicyId(), MdmCatalog.STORE_APPS)
-                    .ifPresent(configuration -> assigned.add(new AssignedStorePolicy(configuration.getPolicyId(), configuration.getGroupingGuid())));
+        for (UUID groupId : deviceGroupIds) {
+            for (PolicyGroupMapping mapping : groups.findByDeviceGroupId(groupId)) {
+                if (!seen.add(mapping.getPolicyId())) {
+                    continue;
+                }
+                configurations.findByPolicyIdAndDefinitionId(mapping.getPolicyId(), MdmCatalog.STORE_APPS)
+                        .ifPresent(configuration -> assigned.add(new AssignedStorePolicy(
+                                configuration.getPolicyId(), configuration.getGroupingGuid())));
+            }
         }
         assigned.sort(Comparator.comparing(item -> profiles.findById(item.applockerPolicyId()).map(PolicyProfile::getCreatedAt).orElse(Instant.EPOCH)));
         return assigned;

@@ -8,6 +8,7 @@ import java.util.UUID;
 final class StoredToken {
 
     private final UUID id;
+    private final UUID tenantId;
     private final String label;
     private final byte[] secretHash;
     private final Integer deviceLimit;
@@ -18,6 +19,7 @@ final class StoredToken {
 
     StoredToken(
             UUID id,
+            UUID tenantId,
             String label,
             byte[] secretHash,
             Integer deviceLimit,
@@ -26,6 +28,7 @@ final class StoredToken {
             Set<String> devices,
             boolean revoked) {
         this.id = id;
+        this.tenantId = tenantId;
         this.label = label;
         this.secretHash = secretHash.clone();
         this.deviceLimit = deviceLimit;
@@ -37,6 +40,10 @@ final class StoredToken {
 
     UUID id() {
         return id;
+    }
+
+    UUID tenantId() {
+        return tenantId;
     }
 
     String label() {

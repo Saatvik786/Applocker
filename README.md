@@ -136,6 +136,10 @@ cd backend
 .\mvnw.cmd test
 ```
 
+## SaaS (feature branch)
+
+Work in progress on **`feature/saas-multitenant`**: account signup/login, per-tenant enrollment tokens and devices. See [docs/saas-vision.md](docs/saas-vision.md). **`main`** stays the stable lab deploy.
+
 ## Deploy on Railway
 
 You can host the API, UI, and PostgreSQL on [Railway](https://railway.app). Use **`SPRING_PROFILES_ACTIVE=deploy`**, **`APPLOCKER_LAB_TLS=false`**, a mounted volume at **`/app/data`** for the lab CA, and **`PUBLIC_BASE_URL=https://your-app.up.railway.app`**.

@@ -6,6 +6,8 @@ import com.applocker.policy.WorkspaceModels.RuleView;
 import com.applocker.policy.WorkspaceModels.StoreAppCommand;
 import com.applocker.policy.WorkspaceModels.StoreAppView;
 import com.applocker.policy.WorkspaceModels.WorkspaceView;
+import com.applocker.identity.TenantContext;
+import com.applocker.identity.TenantWorkspaceProvisioner;
 import com.applocker.service.MdmPolicyService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +24,11 @@ import java.util.UUID;
 @Service
 public class ApplockerWorkspaceService {
 
-    static final String LOCAL_POLICY = "Local AppLocker policy";
+    static final String LEGACY_WORKSPACE_NAME = "Local AppLocker policy";
+
+    static String workspacePolicyName(java.util.UUID tenantId) {
+        return "workspace:" + tenantId;
+    }
     private static final List<CollectionCopy> COPIES = List.of(
             new CollectionCopy("Exe", "Executable", "Executable files",
                     "Path, publisher, and hash rules for executable files. Rules saved here stay on this server. Enrolled devices receive the packaged app collection.",
@@ -46,6 +52,7 @@ public class ApplockerWorkspaceService {
     private final ApplockerCollectionSettingRepository settings;
     private final ApplockerPolicyService authored;
     private final MdmPolicyService mdmPolicies;
+    private final TenantWorkspaceProvisioner tenants;
     private final Clock clock;
 
     public ApplockerWorkspaceService(
@@ -55,6 +62,7 @@ public class ApplockerWorkspaceService {
             ApplockerCollectionSettingRepository settings,
             ApplockerPolicyService authored,
             MdmPolicyService mdmPolicies,
+            TenantWorkspaceProvisioner tenants,
             Clock clock) {
         this.policies = policies;
         this.versions = versions;
@@ -62,6 +70,7 @@ public class ApplockerWorkspaceService {
         this.settings = settings;
         this.authored = authored;
         this.mdmPolicies = mdmPolicies;
+        this.tenants = tenants;
         this.clock = clock;
     }
 
@@ -255,16 +264,20 @@ public class ApplockerWorkspaceService {
     }
 
     private LocalPolicy ensureLocal() {
-        ApplockerPolicyEntity policy = policies.findByName(LOCAL_POLICY).orElseGet(this::createLocal);
+        UUID tenantId = TenantContext.effectiveTenantId();
+        String policyName = workspacePolicyName(tenantId);
+        ApplockerPolicyEntity policy = policies.findByTenantIdAndName(tenantId, policyName).orElseGet(() -> createLocal(tenantId, policyName));
         ApplockerPolicyVersionEntity version = versions.findFirstByPolicyIdOrderByVersionNumberDesc(policy.id())
                 .orElseThrow(ApplockerPolicyNotFoundException::new);
         return new LocalPolicy(policy, version);
     }
 
-    private ApplockerPolicyEntity createLocal() {
+    private ApplockerPolicyEntity createLocal(UUID tenantId, String policyName) {
+        UUID deviceGroupId = tenants.requireDefaultDeviceGroupId(tenantId);
         ApplockerPolicyEntity policy = policies.save(new ApplockerPolicyEntity(
                 UUID.randomUUID(),
-                LOCAL_POLICY,
+                tenantId,
+                policyName,
                 "Rules managed for every AppLocker collection.",
                 clock.instant()));
         ApplockerPolicyVersionEntity version = versions.save(new ApplockerPolicyVersionEntity(
@@ -285,7 +298,16 @@ public class ApplockerWorkspaceService {
             settings.save(setting);
         }
         policies.flush();
-        mdmPolicies.syncStoreDelivery(policy.id(), policy.name(), policy.description(), policy.createdAt(), false, "AuditOnly", 0);
+        mdmPolicies.syncStoreDelivery(
+                tenantId,
+                policy.id(),
+                deviceGroupId,
+                policy.name(),
+                policy.description(),
+                policy.createdAt(),
+                false,
+                "AuditOnly",
+                0);
         return policy;
     }
 
@@ -337,7 +359,9 @@ public class ApplockerWorkspaceService {
         boolean deliver = specific || "Enabled".equals(appx.enforcementMode()) || mdmPolicies.grouping(local.policy().id()).isPresent();
         int blocked = (int) desired.stream().filter(rule -> "Appx".equals(rule.collectionType()) && "Deny".equals(rule.action())).count();
         mdmPolicies.syncStoreDelivery(
+                local.policy().tenantId(),
                 local.policy().id(),
+                tenants.requireDefaultDeviceGroupId(local.policy().tenantId()),
                 local.policy().name(),
                 local.policy().description(),
                 local.policy().createdAt(),

@@ -2,6 +2,8 @@ package com.applocker.mdm;
 
 import com.applocker.config.ApplockerProperties;
 import com.applocker.device.DeviceRegistry;
+import com.applocker.repository.DeviceRecordRepository;
+import com.applocker.service.PolicyDeploymentService;
 import com.applocker.mdm.SyncMlMessages.ClientReply;
 import com.applocker.mdm.SyncMlMessages.OutgoingCommand;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,18 +35,24 @@ public class ManagementController {
     private final ManagementSyncCoordinator syncCoordinator;
     private final ApplockerProperties properties;
     private final Clock clock;
+    private final DeviceRecordRepository deviceRecords;
+    private final PolicyDeploymentService deployments;
 
     public ManagementController(
             DeviceRegistry devices,
             StoreAppDelivery storeApps,
             ManagementSyncCoordinator syncCoordinator,
             ApplockerProperties properties,
-            Clock clock) {
+            Clock clock,
+            DeviceRecordRepository deviceRecords,
+            PolicyDeploymentService deployments) {
         this.devices = devices;
         this.storeApps = storeApps;
         this.syncCoordinator = syncCoordinator;
         this.properties = properties;
         this.clock = clock;
+        this.deviceRecords = deviceRecords;
+        this.deployments = deployments;
     }
 
     @PostMapping
@@ -64,9 +72,10 @@ public class ManagementController {
             SyncMlInbound.InboundMessage inbound = SyncMlInbound.parse(body);
             SyncMlInbound.Header header = inbound.header();
             String deviceKey = deviceKey(header);
+            String windowsDeviceId = normalizeDeviceId(header.deviceLocUri());
             synchronized (syncCoordinator.lockFor(deviceKey)) {
                 noteDevice(header);
-                logReplies(inbound.replies());
+                logReplies(inbound.replies(), windowsDeviceId);
                 logEnrollmentType(inbound.replies());
                 if (SyncMlMessages.syncSessionFailed(inbound.replies())) {
                     log.warn("Client reported SyncHdr 500; acknowledging without new AppLocker commands");
@@ -92,7 +101,8 @@ public class ManagementController {
                 if (plan.sendPolicy()) {
                     var existingGroupings = SyncMlMessages.existingApplockerGroupings(inbound.replies());
                     int policyFirstCmdId = firstServerCommandId + SyncMlMessages.commandCount(diagnostics);
-                    policyDelivery = storeApps.commands(policyFirstCmdId, existingGroupings);
+                    policyDelivery = storeApps.commands(policyFirstCmdId, existingGroupings, windowsDeviceId);
+                    markDeploymentsPending(windowsDeviceId);
                 }
                 builder.appendRawCommands(diagnostics + policyDelivery);
                 logOutgoing(diagnostics + policyDelivery);
@@ -137,11 +147,12 @@ public class ManagementController {
         }
     }
 
-    private void logReplies(java.util.List<ClientReply> replies) {
+    private void logReplies(java.util.List<ClientReply> replies, String windowsDeviceId) {
         if (replies.isEmpty()) {
             log.info("Management HTTP response 200. Client message contains no SyncML Status or Results");
             return;
         }
+        var deviceRecord = windowsDeviceId == null ? null : deviceRecords.findByWindowsDeviceId(windowsDeviceId).orElse(null);
         for (ClientReply reply : replies) {
             log.info(
                     "Management HTTP response 200. SyncML {} CmdID={} MsgRef={} CmdRef={} Cmd={} SyncMLData={} TargetRef={} ItemLocURI={} ItemData={}",
@@ -164,7 +175,25 @@ public class ManagementController {
                         shown(reply.targetRef()),
                         shown(reply.data()));
             }
+            if (deviceRecord != null && "Results".equals(reply.kind()) && reply.targetRef() != null
+                    && reply.targetRef().contains("/StoreApps/Policy")) {
+                boolean success = "200".equals(reply.data());
+                for (java.util.UUID policyId : storeApps.assignedPolicyIds(windowsDeviceId)) {
+                    deployments.markResult(deviceRecord.getId(), policyId, success, reply.data());
+                }
+            }
         }
+    }
+
+    private void markDeploymentsPending(String windowsDeviceId) {
+        if (windowsDeviceId == null) {
+            return;
+        }
+        deviceRecords.findByWindowsDeviceId(windowsDeviceId).ifPresent(device -> {
+            for (java.util.UUID policyId : storeApps.assignedPolicyIds(windowsDeviceId)) {
+                deployments.markInProgress(device.getId(), policyId);
+            }
+        });
     }
 
     private void logOutgoing(String xml) {

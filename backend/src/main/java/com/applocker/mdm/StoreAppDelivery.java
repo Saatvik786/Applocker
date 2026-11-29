@@ -2,11 +2,13 @@ package com.applocker.mdm;
 
 import com.applocker.enrollment.soap.XmlSupport;
 import com.applocker.policy.ApplockerPolicyService;
-import com.applocker.service.MdmPolicyService;
 import com.applocker.policy.PolicyCollection;
+import com.applocker.service.DevicePolicyAssignmentService;
+import com.applocker.service.MdmPolicyService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -16,22 +18,23 @@ public class StoreAppDelivery {
 
     private final MdmPolicyService policies;
     private final ApplockerPolicyService authored;
+    private final DevicePolicyAssignmentService assignments;
 
-    public StoreAppDelivery(MdmPolicyService policies, ApplockerPolicyService authored) {
+    public StoreAppDelivery(
+            MdmPolicyService policies,
+            ApplockerPolicyService authored,
+            DevicePolicyAssignmentService assignments) {
         this.policies = policies;
         this.authored = authored;
+        this.assignments = assignments;
     }
 
     @Transactional(readOnly = true)
-    public String commands(int firstCmdId) {
-        return commands(firstCmdId, Set.of());
-    }
-
-    @Transactional(readOnly = true)
-    public String commands(int firstCmdId, Set<String> existingGroupings) {
+    public String commands(int firstCmdId, Set<String> existingGroupings, String windowsDeviceId) {
         StringBuilder xml = new StringBuilder();
         int cmdId = firstCmdId;
-        for (MdmPolicyService.AssignedStorePolicy assigned : policies.assignedStorePolicies()) {
+        var deviceGroups = assignments.deviceGroupIds(windowsDeviceId);
+        for (MdmPolicyService.AssignedStorePolicy assigned : policies.assignedStorePoliciesForGroups(deviceGroups)) {
             Optional<PolicyCollection> collection = authored.enforcedStoreApps(assigned.applockerPolicyId());
             if (collection.isEmpty()) {
                 continue;
@@ -46,6 +49,13 @@ public class StoreAppDelivery {
             xml.append(replace(cmdId++, base + "/StoreApps/Policy", collection.get().xml()));
         }
         return xml.toString();
+    }
+
+    @Transactional(readOnly = true)
+    public List<java.util.UUID> assignedPolicyIds(String windowsDeviceId) {
+        return policies.assignedStorePoliciesForGroups(assignments.deviceGroupIds(windowsDeviceId)).stream()
+                .map(MdmPolicyService.AssignedStorePolicy::applockerPolicyId)
+                .toList();
     }
 
     private static String add(int cmdId, String locUri) {

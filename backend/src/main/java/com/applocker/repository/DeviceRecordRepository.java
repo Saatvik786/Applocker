@@ -12,4 +12,6 @@ public interface DeviceRecordRepository extends JpaRepository<DeviceRecord, UUID
     Optional<DeviceRecord> findByWindowsDeviceId(String windowsDeviceId);
 
     List<DeviceRecord> findAllByOrderByEnrolledAtAsc();
+
+    List<DeviceRecord> findAllByTenantIdOrderByEnrolledAtAsc(UUID tenantId);
 }

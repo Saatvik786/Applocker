@@ -15,6 +15,9 @@ public class DeviceRecord {
     @Id
     private UUID id;
 
+    @Column(name = "tenant_id", nullable = false)
+    private UUID tenantId;
+
     @Column(name = "windows_device_id", nullable = false, unique = true, length = 128)
     private String windowsDeviceId;
 
@@ -33,6 +36,14 @@ public class DeviceRecord {
 
     public void setId(UUID id) {
         this.id = id;
+    }
+
+    public UUID getTenantId() {
+        return tenantId;
+    }
+
+    public void setTenantId(UUID tenantId) {
+        this.tenantId = tenantId;
     }
 
     public String getWindowsDeviceId() {

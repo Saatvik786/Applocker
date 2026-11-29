@@ -48,7 +48,12 @@ class ProfileConfigurationTest {
     }
 
     @Nested
-    @SpringBootTest(properties = "server.port=0")
+    @SpringBootTest(properties = {
+            "server.port=0",
+            "spring.datasource.url=jdbc:h2:mem:local;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
+            "spring.datasource.username=sa",
+            "spring.datasource.password=sa"
+    })
     @ActiveProfiles("local")
     class LocalProfile {
 

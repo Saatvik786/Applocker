@@ -1,7 +1,8 @@
 package com.applocker.service;
 
 import com.applocker.device.EnrolledDevice;
-import com.applocker.mdm.MdmCatalog;
+import com.applocker.identity.PlatformTenants;
+import com.applocker.identity.TenantWorkspaceProvisioner;
 import com.applocker.model.DeviceGroupMembership;
 import com.applocker.model.DeviceMdmRecord;
 import com.applocker.model.DeviceRecord;
@@ -21,14 +22,17 @@ public class DeviceService {
     private final DeviceRecordRepository devices;
     private final DeviceMdmRepository enrollment;
     private final DeviceGroupMembershipRepository memberships;
+    private final TenantWorkspaceProvisioner tenants;
 
     public DeviceService(
             DeviceRecordRepository devices,
             DeviceMdmRepository enrollment,
-            DeviceGroupMembershipRepository memberships) {
+            DeviceGroupMembershipRepository memberships,
+            TenantWorkspaceProvisioner tenants) {
         this.devices = devices;
         this.enrollment = enrollment;
         this.memberships = memberships;
+        this.tenants = tenants;
     }
 
     @Transactional
@@ -37,6 +41,7 @@ public class DeviceService {
         if (device == null) {
             device = new DeviceRecord();
             device.setId(UUID.randomUUID());
+            device.setTenantId(enrolled.tenantId() == null ? PlatformTenants.LEGACY : enrolled.tenantId());
             device.setWindowsDeviceId(enrolled.windowsDeviceId());
             device.setEnrolledAt(enrolled.enrolledAt());
             device.setName(enrolled.name());
@@ -57,7 +62,7 @@ public class DeviceService {
             copyEnrollment(mdm, enrolled);
             enrollment.save(mdm);
         }
-        assignEnrolledGroup(device.getId());
+        assignDefaultGroup(device.getId(), device.getTenantId());
     }
 
     @Transactional
@@ -66,6 +71,7 @@ public class DeviceService {
         if (device == null) {
             device = new DeviceRecord();
             device.setId(UUID.randomUUID());
+            device.setTenantId(PlatformTenants.LEGACY);
             device.setWindowsDeviceId(windowsDeviceId);
             device.setName(windowsDeviceId);
             device.setEnrolledAt(at);
@@ -74,7 +80,7 @@ public class DeviceService {
             mdm.setDeviceId(device.getId());
             mdm.setLastSessionAt(at);
             enrollment.save(mdm);
-            assignEnrolledGroup(device.getId());
+            assignDefaultGroup(device.getId(), device.getTenantId());
             return;
         }
         DeviceMdmRecord mdm = enrollment.findById(device.getId()).orElseGet(DeviceMdmRecord::new);
@@ -95,20 +101,28 @@ public class DeviceService {
         return devices.findAllByOrderByEnrolledAtAsc().stream().map(this::toEnrolled).toList();
     }
 
-    private void assignEnrolledGroup(UUID deviceId) {
-        DeviceGroupMembership.Key key = new DeviceGroupMembership.Key(deviceId, MdmCatalog.ENROLLED_DEVICES);
+    @Transactional(readOnly = true)
+    public List<EnrolledDevice> listByTenant(UUID tenantId) {
+        return devices.findAllByTenantIdOrderByEnrolledAtAsc(tenantId).stream().map(this::toEnrolled).toList();
+    }
+
+    private void assignDefaultGroup(UUID deviceId, UUID tenantId) {
+        UUID groupId = tenants.requireDefaultDeviceGroupId(tenantId == null ? PlatformTenants.LEGACY : tenantId);
+        DeviceGroupMembership.Key key = new DeviceGroupMembership.Key(deviceId, groupId);
         if (memberships.existsById(key)) {
             return;
         }
         DeviceGroupMembership membership = new DeviceGroupMembership();
         membership.setDeviceId(deviceId);
-        membership.setDeviceGroupId(MdmCatalog.ENROLLED_DEVICES);
+        membership.setDeviceGroupId(groupId);
         memberships.save(membership);
     }
 
     private EnrolledDevice toEnrolled(DeviceRecord device) {
         DeviceMdmRecord mdm = enrollment.findById(device.getId()).orElse(null);
         return new EnrolledDevice(
+                device.getId(),
+                device.getTenantId(),
                 device.getWindowsDeviceId(),
                 device.getName(),
                 device.getOsVersion(),

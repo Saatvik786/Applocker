@@ -1,5 +1,6 @@
 package com.applocker.device;
 
+import com.applocker.identity.TenantContext;
 import com.applocker.service.DeviceService;
 import org.springframework.stereotype.Component;
 
@@ -38,8 +39,14 @@ public class DeviceRegistry {
     }
 
     public List<EnrolledDevice> list() {
-        for (EnrolledDevice stored : records.list()) {
-            devices.putIfAbsent(stored.windowsDeviceId(), stored);
+        List<EnrolledDevice> stored = TenantContext.authMode() == TenantContext.AuthMode.SESSION
+                ? records.listByTenant(TenantContext.requireTenantId())
+                : records.list();
+        for (EnrolledDevice device : stored) {
+            devices.putIfAbsent(device.windowsDeviceId(), device);
+        }
+        if (TenantContext.authMode() == TenantContext.AuthMode.SESSION) {
+            return stored;
         }
         return List.copyOf(devices.values());
     }

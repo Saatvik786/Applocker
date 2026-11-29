@@ -21,7 +21,10 @@ class EnrollmentTokenEntity {
     @Id
     private UUID id;
 
-    @Column(nullable = false, unique = true, length = 80)
+    @Column(name = "tenant_id", nullable = false)
+    private UUID tenantId;
+
+    @Column(nullable = false, length = 80)
     private String label;
 
     @Column(name = "secret_hash", nullable = false, length = 64)
@@ -52,6 +55,7 @@ class EnrollmentTokenEntity {
 
     void apply(StoredToken token) {
         this.id = token.id();
+        this.tenantId = token.tenantId();
         this.label = token.label();
         this.secretHash = HashHex.toHex(token.secretHash());
         this.deviceLimit = token.deviceLimit();
@@ -65,6 +69,7 @@ class EnrollmentTokenEntity {
     StoredToken toStored() {
         return new StoredToken(
                 id,
+                tenantId,
                 label,
                 HashHex.fromHex(secretHash),
                 deviceLimit,
